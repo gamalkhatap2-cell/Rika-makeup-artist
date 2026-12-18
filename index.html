@@ -163,15 +163,20 @@ function save(c,o){if(!o.id)o.id=uid();if(fdb)fdb.collection(P()+c).doc(o.id).se
 function del(c,id){id=String(id);if(c=='expenses'){const e=S.expenses.find(x=>String(x.id)==id);if(e&&isClosed(e.date))return toast('هذا اليوم مغلق — لا يمكن الحذف')}if(c=='bookings'){const b=S.bookings.find(x=>String(x.id)==id);if(b&&(isClosed(b.bdate)||(b.pays||[]).some(p=>isClosed(p.date))))return toast('الحجز له عمليات في يوم مغلق — لا يمكن حذفه')}S[c]=S[c].filter(x=>String(x.id)!==id);persist();render();if(fdb)fdb.collection(P()+c).doc(id).delete()}
 let cff;function ask(m,f){$('#cfm').textContent=m;cff=f;$('#cf').hidden=false}function cfy(){$('#cf').hidden=true;const f=cff;cff=null;f&&f()}
 function cs(fn){fn(S.cfg);if(fdb)fdb.collection(P()+'cfg').doc('c').set(S.cfg);persist();render()}
-function sub(){U.forEach(f=>f());U=[];if(!fdb)return;const p=P();
- ['bookings','expenses','stock','amanat','workers','wtx','closes'].forEach(c=>U.push(fdb.collection(p+c).onSnapshot(s=>{S[c]=s.docs.map(d=>d.data());persist();if(V.tab!='st')render()})));
- U.push(fdb.collection(p+'cfg').onSnapshot(s=>{const d=s.docs.find(x=>x.id=='c');if(d){S.cfg=d.data();S.cfg.sv=S.cfg.sv||[];if(seedSv())fdb.collection(p+'cfg').doc('c').set(S.cfg)}else if(!s.metadata.fromCache)fdb.collection(p+'cfg').doc('c').set(S.cfg);persist();if(V.tab!='st')render()}))}
+function sub(){U.forEach(f=>f());U=[];if(!fdb)return;const p=P(),er=e=>{if(!sub.er){sub.er=1;toast('تعذّرت المزامنة: '+(e&&(e.code||e.message)||e)+' — راجعي قواعد Firestore')}};
+ ['bookings','expenses','stock','amanat','workers','wtx','closes'].forEach(c=>U.push(fdb.collection(p+c).onSnapshot(s=>{const loc=S[c]||[];
+  /* حماية البيانات المحلية: لا تُمسح بلقطة فارغة؛ وأول اتصال بسحابة فارغة يرفع البيانات المحلية */
+  if(s.empty&&loc.length){if(s.metadata.fromCache)return;const k='rkm'+ws+c;if(!localStorage[k]){localStorage[k]=1;loc.forEach(o=>{if(!o.id)o.id=uid();fdb.collection(p+c).doc(String(o.id)).set(o)});return}}
+  S[c]=s.docs.map(d=>d.data());persist();if(V.tab!='st')render()},er)));
+ U.push(fdb.collection(p+'cfg').onSnapshot(s=>{const d=s.docs.find(x=>x.id=='c');if(d){S.cfg=d.data();S.cfg.staff=S.cfg.staff||[];S.cfg.soc=S.cfg.soc||{};S.cfg.sv=S.cfg.sv||[];if(seedSv())fdb.collection(p+'cfg').doc('c').set(S.cfg)}else if(!s.metadata.fromCache)fdb.collection(p+'cfg').doc('c').set(S.cfg);persist();if(V.tab!='st')render()},er))}
 async function initFB(c){try{const b='https://www.gstatic.com/firebasejs/10.12.2/';
  await loadJS(b+'firebase-app-compat.js');await loadJS(b+'firebase-firestore-compat.js');
  if(!firebase.apps.length)firebase.initializeApp(c);fdb=firebase.firestore();
  try{await fdb.enablePersistence({synchronizeTabs:true})}catch(e){} // = enableIndexedDbPersistence
  sub()}catch(e){fdb=null;toast('تعذّر تحميل Firebase — يعمل الوضع المحلي')}}
 const FBK=['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'];
+/* إعدادات Firebase الافتراضية للمشروع rika-makeup-artist (تُستخدم ما لم تُحفظ إعدادات أخرى من لوحة الدعم الفني) */
+const FB_DEFAULT={apiKey:"AIzaSyAKDoGggwAYhRCNmOfYv14f0Fqc-fab84I",authDomain:"rika-makeup-artist.firebaseapp.com",projectId:"rika-makeup-artist",storageBucket:"rika-makeup-artist.firebasestorage.app",messagingSenderId:"932802679347",appId:"1:932802679347:web:fe4a11c19675aa18a44946",measurementId:"G-TQZDCNQFT5"};
 async function testFB(){const c=Object.fromEntries(FBK.map(k=>[k,$('#fb_'+k).value.trim()]));if(!c.apiKey||!c.projectId)return toast('أدخلي apiKey و projectId');
  localStorage.rkfb=JSON.stringify(c);const st=$('#fbs');st.textContent='جارٍ الاختبار…';
  try{if(!fdb)await initFB(c);if(!fdb)throw 0;await Promise.race([fdb.collection('_ping').doc('t').set({t:Date.now()}),new Promise((_,j)=>setTimeout(j,8000))]);st.textContent='✅ الاتصال ناجح — أعيدي تحميل الصفحة'}catch(e){st.textContent='❌ فشل الاتصال — راجعي المفاتيح وقواعد Firestore'}}
@@ -504,7 +509,7 @@ async function devGo(e){e.preventDefault();const p=String(new FormData(e.target)
  try{h=await sha(p)}catch(x){toast('يلزم فتح التطبيق عبر HTTPS');return false}
  if(h!==DEVH){toast('كلمة المرور غير صحيحة');return false}devPanel();return false}
 const dcs=fn=>{cs(fn);devPanel()};
-function devPanel(){const c=S.cfg,f=JSON.parse(localStorage.rkfb||'{}'),cj={...c};delete cj.logo;delete cj.terms;delete cj.soc;
+function devPanel(){const c=S.cfg,f=JSON.parse(localStorage.rkfb||'null')||FB_DEFAULT,cj={...c};delete cj.logo;delete cj.terms;delete cj.soc;
  $('#dlg').innerHTML=`<h3 style="margin-top:0">🛠 لوحة الدعم الفني</h3><p class="mut">مساحة العمل النشطة: ${ws}</p>
 <h4>بنود العقد (الوجه الثاني — بند في كل سطر)</h4><textarea rows="10" onchange="dcs(c=>c.terms=this.value)">${esc(c.terms||DEF_TERMS)}</textarea><div class="row"><button class="btn s g" onclick="ask('استرجاع البنود الـ14 الأصلية؟',()=>dcs(c=>c.terms=''))">استرجاع البنود الأصلية</button></div>
 <h4>الهوية (اللوجو) وروابط السوشيال لرموز QR</h4><label>اللوجو (صورة)<input type="file" accept="image/*" onchange="setLogo(this.files[0])"></label>${c.logo?'<button class="btn s g" onclick="dcs(c=>delete c.logo)">حذف اللوجو (الرجوع للافتراضي)</button>':''}
@@ -530,7 +535,7 @@ function render(){
  $('#app').innerHTML=`<div class="hd"><header>${logo()}<span class="sp"></span><span style="font-size:13px">${esc(user.name)}</span><button onclick="theme()">🌓</button><button onclick="logout()">خروج</button></header><nav>${T.map(([k,i,n])=>`<button class="${V.tab==k?'on':''}" onclick="V.tab='${k}';render()"><i>${i}</i>${n}</button>`).join('')}</nav></div><main>${!navigator.onLine?'<p class="mut">📡 أوفلاين — الحجوزات تتسجل وتتزامن عند عودة الإنترنت.</p>':''}${{dash,bk,am,dc,wk,ac,sk,st}[V.tab]()}</main>`}
 document.documentElement.dataset.theme=localStorage.theme||'';
 addEventListener('online',render);addEventListener('offline',render);
-load();const fc=JSON.parse(localStorage.rkfb||'null');if(fc&&fc.projectId)initFB(fc);
+load();const fc=JSON.parse(localStorage.rkfb||'null')||FB_DEFAULT;initFB(fc);addEventListener('online',()=>{if(!fdb)initFB(fc)});
 render();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('service-worker.js').catch(()=>{});
 </script>
